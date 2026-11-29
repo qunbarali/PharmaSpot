@@ -163,11 +163,13 @@ function runInvoiceOcr(files) {
           ", payable total: " + (invoiceConfidence.invoiceTotal || "none")
         ));
         const missingInvoiceFields = Array.isArray(reviewSummary.missingInvoiceFields) ? reviewSummary.missingInvoiceFields : [];
+        const ambiguousInvoiceFields = Array.isArray(reviewSummary.ambiguousInvoiceFields) ? reviewSummary.ambiguousInvoiceFields : [];
         const optionalInvoiceFields = Array.isArray(reviewSummary.optionalInvoiceFields) ? reviewSummary.optionalInvoiceFields : [];
         const rowsNeedingReview = Number(reviewSummary.rowsNeedingReview || 0);
-        if (missingInvoiceFields.length || rowsNeedingReview || optionalInvoiceFields.length) {
+        if (missingInvoiceFields.length || ambiguousInvoiceFields.length || rowsNeedingReview || optionalInvoiceFields.length) {
           body.append($('<p class="text-warning"></p>').text(
             "Review checklist — required invoice fields missing: " + (missingInvoiceFields.join(", ") || "none") +
+            "; ambiguous/conflicting fields: " + (ambiguousInvoiceFields.join(", ") || "none") +
             "; optional metadata not detected: " + (optionalInvoiceFields.join(", ") || "none") +
             "; product rows with missing/invalid product name, paid quantity, purchase price, sale price, batch or expiry: " + rowsNeedingReview +
             ". Check the original document before approval."

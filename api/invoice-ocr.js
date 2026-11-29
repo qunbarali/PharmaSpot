@@ -107,6 +107,41 @@ function parseNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function resolveCurrencyEvidence(value) {
+  const source = String(value || "");
+  const evidence = new Set();
+  const codes = source.match(/\b(?:PKR|INR|USD)\b/gi) || [];
+  for (const code of codes) evidence.add(code.toUpperCase());
+  if (source.includes("₹")) evidence.add("INR");
+  if (source.includes("$")) evidence.add("USD");
+  const hasGenericRupees = /\bRs\.?/i.test(source);
+
+  // "Rs." is used for both PKR and INR. In a Pakistan-first invoice
+  // workflow it remains a PKR fallback only when no stronger currency
+  // indicator is present. A USD marker alongside Rs. is ambiguous.
+  if (hasGenericRupees && evidence.has("USD") && !evidence.has("PKR") && !evidence.has("INR")) {
+    return { currency: "", ambiguous: true, candidates: ["PKR", "INR", "USD"] };
+  }
+  if (hasGenericRupees && evidence.size === 0) evidence.add("PKR");
+  if (evidence.size > 1) {
+    return { currency: "", ambiguous: true, candidates: Array.from(evidence).sort() };
+  }
+  const currency = evidence.size === 1 ? Array.from(evidence)[0] : "";
+  return {
+    currency: CURRENCY_CODES.has(currency) ? currency : "",
+    ambiguous: false,
+    candidates: []
+  };
+}
+
+function inferInvoiceCurrency(text) {
+  const source = String(text || "");
+  const explicit = source.match(/(?:^|\n)\s*(?:invoice\s*)?currency\s*[:#=-]\s*([^\n|;]+)/i);
+  if (explicit) return { ...resolveCurrencyEvidence(explicit[1]), source: "explicit" };
+  const inferred = resolveCurrencyEvidence(source);
+  return { ...inferred, source: inferred.currency ? "document" : "unresolved" };
+}
+
 function getLabeledValue(text, patterns) {
   for (const pattern of patterns) {
     const match = String(text || "").match(pattern);
@@ -567,20 +602,8 @@ function parseInvoiceText(raw) {
     /(?:grand\s*total|invoice\s*total|net\s*payable|total\s*payable|amount\s*due|balance\s*payable)\s+(?:PKR|INR|USD|Rs\.?|₹|\$)?\s*([\d,]+(?:\.\d{1,4})?)(?![\d,./-])/i
   ]);
   const invoiceTotal = parseNumber(invoiceTotalRaw);
-  const explicitCurrency = getLabeledValue(text, [
-    /(?:invoice\s*)?currency\s*[:#=-]\s*(PKR|INR|USD|Rs\.?|₹|\$)/i
-  ]);
-  let currency = "";
-  if (/^(?:PKR|Rs\.?)$/i.test(explicitCurrency)) currency = "PKR";
-  else if (/^INR$/i.test(explicitCurrency) || explicitCurrency === "₹") currency = "INR";
-  else if (/^USD$/i.test(explicitCurrency) || explicitCurrency === "$") currency = "USD";
-  else if (/\bUSD\b/i.test(text)) currency = "USD";
-  else if (/\bINR\b/i.test(text)) currency = "INR";
-  else if (/\bPKR\b/i.test(text)) currency = "PKR";
-  else if (/₹/.test(text)) currency = "INR";
-  else if (/\bRs\.?/i.test(text)) currency = "PKR";
-  else if (/\$/.test(text)) currency = "USD";
-  if (!CURRENCY_CODES.has(currency)) currency = "";
+  const currencyResolution = inferInvoiceCurrency(text);
+  const currency = currencyResolution.currency;
 
   const rows = [];
   let headerContext = "";
@@ -649,11 +672,13 @@ function parseInvoiceText(raw) {
     reviewSummary: {
       missingInvoiceFields,
       optionalInvoiceFields,
+      ambiguousInvoiceFields: currencyResolution.ambiguous ? ["invoice currency"] : [],
       rowsNeedingReview: rows.filter(row => row.reviewFlags && row.reviewFlags.length).length,
       totalRows: rows.length
     },
     reviewRequired: true,
-    warning: "OCR output is an unapproved draft. Confirm supplier identifiers, invoice number/date/currency/payable total, product mapping, every quantity and price, line discounts and taxes, batch number and expiry date against the original document before saving or approving."
+    warning: (currencyResolution.ambiguous ? "Conflicting currency indicators were detected. Select the invoice currency manually. " : "") +
+      "OCR output is an unapproved draft. Confirm supplier identifiers, invoice number/date/currency/payable total, product mapping, every quantity and price, line discounts and taxes, batch number and expiry date against the original document before saving or approving."
   };
 }
 
@@ -1017,7 +1042,7 @@ async function extractInvoice(filePath) {
 }
 
 module.exports = {
-  normalizeText, normalizeDate, parseInvoiceText, hasStructuredInvoiceText,
+  normalizeText, normalizeDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText,
   textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction,
   enhanceCanvasForOcr, validateInvoiceFile: validateFile, extractInvoice
 };

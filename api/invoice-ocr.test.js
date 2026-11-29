@@ -1,7 +1,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { normalizeText, normalizeDate, parseInvoiceText, hasStructuredInvoiceText, textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction, extractInvoice } = require("./invoice-ocr");
+const { normalizeText, normalizeDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText, textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction, extractInvoice } = require("./invoice-ocr");
 
 function createTextPdf(lines) {
   const escapePdfText = value => String(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -32,6 +32,49 @@ function createTextPdf(lines) {
   return Buffer.from(pdf, "ascii");
 }
 describe("invoice OCR text parsing", () => {
+  test("prefers an explicit invoice currency over incidental currency references elsewhere", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Invoice No: INV-CURRENCY-EXPLICIT",
+      "Invoice Date: 23-11-2026",
+      "Currency: PKR",
+      "Bank remittance reference may mention USD",
+      "Item | Qty | TP | MRP | Batch | Expiry",
+      "Paracetamol 500mg | 10 | 12.50 | 20.00 | B-01 | 12/2027"
+    ].join("\n"));
+
+    expect(result.fields.currency).toBe("PKR");
+    expect(result.reviewSummary.ambiguousInvoiceFields).toEqual([]);
+  });
+
+  test("does not guess when unlabelled invoice text contains conflicting currencies", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Invoice No: INV-CURRENCY-AMBIGUOUS",
+      "Invoice Date: 23-11-2026",
+      "Settlement references: PKR / USD",
+      "Item | Qty | TP | MRP | Batch | Expiry",
+      "Paracetamol 500mg | 10 | 12.50 | 20.00 | B-01 | 12/2027"
+    ].join("\n"));
+
+    expect(result.fields.currency).toBe("");
+    expect(result.reviewSummary.missingInvoiceFields).toContain("invoice currency");
+    expect(result.reviewSummary.ambiguousInvoiceFields).toContain("invoice currency");
+    expect(result.warning).toMatch(/select the invoice currency manually/i);
+  });
+
+  test("keeps the Pakistan rupee fallback while recognizing the Indian rupee symbol", () => {
+    expect(inferInvoiceCurrency("Total: Rs. 1,250.00")).toMatchObject({
+      currency: "PKR", ambiguous: false
+    });
+    expect(inferInvoiceCurrency("Total: ₹ 1,250.00")).toMatchObject({
+      currency: "INR", ambiguous: false
+    });
+    expect(inferInvoiceCurrency("Total: USD 15.00")).toMatchObject({
+      currency: "USD", ambiguous: false
+    });
+  });
+
   test("captures explicitly labeled packing, bonus, discount and tax values separately", () => {
     const result = parseInvoiceText("Supplier\nProduct: Paracetamol 500mg; Pack: 10x10; Qty: 4; Purchase: 125; Bonus: 1; Discount: 5%; Gross: 500; Sales Tax: 2%; Tax Amount: 10; Net Amount: 485; Batch: B-01; Expiry: 12/2027");
     expect(result.rows[0]).toMatchObject({
