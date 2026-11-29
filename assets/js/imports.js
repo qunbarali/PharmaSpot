@@ -83,11 +83,16 @@ function bestInvoiceProductMatch(description) {
 }
 
 function updateImportExchangeRate() {
-  if ($("#importCurrency").val() === baseCurrency) {
+  const currency = String($("#importCurrency").val() || "").toUpperCase();
+  if (!currency) {
+    $("#importExchangeRate").val("");
+    return;
+  }
+  if (currency === baseCurrency) {
     $("#importExchangeRate").val("1");
     return;
   }
-  const configuredForeignPerBase = Number((appSettings.exchangeRates || {})[$("#importCurrency").val()] || 0);
+  const configuredForeignPerBase = Number((appSettings.exchangeRates || {})[currency] || 0);
   $("#importExchangeRate").val(configuredForeignPerBase > 0 ? (1 / configuredForeignPerBase).toFixed(6) : "");
 }
 
@@ -126,9 +131,16 @@ function runInvoiceOcr(files) {
           $("#importInvoiceDate").val(fields.invoiceDate);
           if (!$("#importExchangeRateDate").data("user-selected")) $("#importExchangeRateDate").val(fields.invoiceDate);
         }
-        if (fields.currency && ["PKR", "INR", "USD"].includes(fields.currency) && !$("#importCurrency").data("user-selected")) {
-          $("#importCurrency").val(fields.currency);
-          updateImportExchangeRate();
+        if (!$("#importCurrency").data("user-selected")) {
+          if (fields.currency && ["PKR", "INR", "USD"].includes(fields.currency)) {
+            $("#importCurrency").val(fields.currency);
+            updateImportExchangeRate();
+          } else {
+            // Do not let the store-base-currency default masquerade as a
+            // detected invoice currency when OCR could not resolve it.
+            $("#importCurrency").val("");
+            updateImportExchangeRate();
+          }
         }
         if (fields.invoiceTotal != null && !$("#importInvoiceTotal").val()) $("#importInvoiceTotal").val(fields.invoiceTotal);
         const extraction = result.extraction || {};
@@ -755,6 +767,8 @@ $(function () {
         window.alert("Purchase saved as pending approval (draft " + result.draftId + "). Inventory has not changed. Open Pending Purchase Approvals to inspect the original invoice, correct every field and explicitly approve stock posting.");
         $("#purchaseImportTable tbody").empty();
         $("#importSupplier,#importSupplierIdentifier,#importInvoiceNo,#importInvoiceDate,#importInvoiceTotal").val("");
+        $("#importCurrency").val(baseCurrency).data("user-selected", false);
+        $("#importExchangeRate").val("1");
         $("#invoiceOcrResults").empty();
         stagedInvoiceFiles = [];
         $("#importExchangeRateDate").val(new Date().toISOString().slice(0, 10));

@@ -913,7 +913,7 @@
                             </div>
                             <div class="row m-t-10">
                                 <div class="col-sm-3"><label>Invoice date</label><input id="importInvoiceDate" class="form-control" type="date"></div>
-                                <div class="col-sm-3"><label>Invoice currency</label><select id="importCurrency" class="form-control"><option>PKR</option><option>INR</option><option>USD</option></select></div>
+                                <div class="col-sm-3"><label>Invoice currency</label><select id="importCurrency" class="form-control" required><option value="">Select invoice currency</option><option value="PKR">PKR</option><option value="INR">INR</option><option value="USD">USD</option></select></div>
                                 <div class="col-sm-3"><label>Rate: 1 invoice currency = X store currency</label><input id="importExchangeRate" class="form-control" type="number" min="0.000001" step="0.000001" value="1"></div>
                                 <div class="col-sm-3"><label>Exchange-rate date</label><input id="importExchangeRateDate" class="form-control" type="date"></div>
                             </div>
