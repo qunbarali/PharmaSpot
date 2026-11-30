@@ -558,23 +558,47 @@ function hasStructuredInvoiceText(raw, hasRotatedText = false) {
   return parseInvoiceText(text).rows.length > 0;
 }
 
+function refreshRowReviewMetadata(row) {
+  const confidence = row.confidence || "low";
+  const reviewFlags = [];
+  if (!String(row.productName || "").trim()) reviewFlags.push("product name");
+  if (!Number.isFinite(row.quantity) || row.quantity <= 0) reviewFlags.push("paid quantity");
+  if (!Number.isFinite(row.purchasePrice) || row.purchasePrice < 0) reviewFlags.push("purchase price");
+  if (!Number.isFinite(row.salePrice) || row.salePrice < 0) reviewFlags.push("sale price");
+  if (!String(row.batchNumber || "").trim()) reviewFlags.push("batch number");
+  const validExpiry = Boolean(normalizeDate(row.expiryDate));
+  if (!validExpiry) reviewFlags.push("valid expiry date");
+  return {
+    ...row,
+    fieldConfidence: {
+      ...(row.fieldConfidence || {}),
+      batchNumber: String(row.batchNumber || "").trim() ? confidence : "none",
+      expiryDate: validExpiry ? confidence : "none"
+    },
+    reviewFlags,
+    warnings: [
+      "Confirm all extracted values against the original invoice before posting.",
+      ...reviewFlags.map(field => "Missing or invalid " + field + ".")
+    ],
+    needsReview: true
+  };
+}
+
 function parseBatchExpiryContinuation(line) {
   const value = String(line || "").trim();
   if (!value || isInvoiceMetadataLine(value)) return null;
-  const dates = extractDateTokens(value);
-  if (!dates.length) return null;
-  const expiry = dates[dates.length - 1];
   const explicitBatch = value.match(/(?:batch|lot)\s*(?:no\.?|number|#)?\s*[:=]\s*([A-Z0-9][A-Z0-9/-]*)/i);
+  const dates = extractDateTokens(value);
+  if (!dates.length) {
+    return explicitBatch ? { batchNumber: explicitBatch[1], rawExpiry: "", expiryDate: "" } : null;
+  }
+  const expiry = dates[dates.length - 1];
   const withoutDate = value.slice(0, expiry.index) + " " + value.slice(expiry.end);
   const trailingBatch = withoutDate.trim().match(/(?:^|\s)([A-Z][A-Z0-9/-]{1,})\s*$/i);
   const batchNumber = explicitBatch ? explicitBatch[1] : (trailingBatch ? trailingBatch[1] : "");
   const hasExpiryLabel = /(?:exp(?:iry|y)?(?:\s*date)?|use\s*by|best\s*before)/i.test(value);
   if (!batchNumber && !hasExpiryLabel) return null;
-  return {
-    batchNumber,
-    rawExpiry: expiry.value,
-    expiryDate: expiry.iso || expiry.value
-  };
+  return { batchNumber, rawExpiry: expiry.value, expiryDate: expiry.iso || expiry.value };
 }
 
 function isInvoiceMetadataLine(line) {
@@ -631,19 +655,28 @@ function parseInvoiceText(raw) {
       }
     }
 
-    // Batch and expiry are sometimes printed below an otherwise complete row.
-    if (row && (!row.batchNumber || !row.expiryDate) && index + 1 < lines.length) {
-      const continuation = parseBatchExpiryContinuation(lines[index + 1]);
-      if (continuation) {
-        row = {
-          ...row,
-          batchNumber: row.batchNumber || continuation.batchNumber,
-          rawExpiry: row.rawExpiry || continuation.rawExpiry,
-          expiryDate: row.expiryDate || continuation.expiryDate,
-          rawLine: (row.rawLine + " " + lines[index + 1]).slice(0, 300)
-        };
-        index += 1;
-      }
+    // Batch and expiry may be printed on one or several lines below the product row.
+    // Consume only lines that add a missing batch or a valid expiry; keep invalid dates flagged.
+    while (row && (!String(row.batchNumber || "").trim() || !normalizeDate(row.expiryDate)) && index + 1 < lines.length) {
+      const continuationLine = lines[index + 1];
+      const continuation = parseBatchExpiryContinuation(continuationLine);
+      if (!continuation) break;
+      const currentBatch = String(row.batchNumber || "").trim();
+      const currentExpiryValid = normalizeDate(row.expiryDate);
+      const continuationExpiryValid = normalizeDate(continuation.expiryDate);
+      const nextBatch = currentBatch || String(continuation.batchNumber || "").trim();
+      const nextExpiry = currentExpiryValid ? row.expiryDate : (continuationExpiryValid || continuation.expiryDate || row.expiryDate);
+      const nextRawExpiry = currentExpiryValid ? row.rawExpiry : (continuationExpiryValid ? continuation.rawExpiry : (row.rawExpiry || continuation.rawExpiry));
+      const changed = nextBatch !== currentBatch || nextExpiry !== row.expiryDate;
+      if (!changed) break;
+      row = refreshRowReviewMetadata({
+        ...row,
+        batchNumber: nextBatch,
+        rawExpiry: nextRawExpiry,
+        expiryDate: nextExpiry,
+        rawLine: (row.rawLine + " " + continuationLine).slice(0, 300)
+      });
+      index += 1;
     }
 
     if (row && !rows.some(existing => existing.rawLine === row.rawLine)) rows.push(row);

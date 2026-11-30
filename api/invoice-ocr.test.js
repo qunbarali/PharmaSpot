@@ -489,7 +489,7 @@ describe("invoice OCR text parsing", () => {
     });
   });
 
-  test("attaches a separate batch and expiry continuation to its invoice row", () => {
+  test("attaches a separate batch and expiry continuation and refreshes review diagnostics", () => {
     const result = parseInvoiceText([
       "ABC DISTRIBUTORS",
       "Item Qty Purchase Sale Batch Expiry",
@@ -502,8 +502,51 @@ describe("invoice OCR text parsing", () => {
       productName: "Paracetamol 500mg", quantity: 10,
       purchasePrice: 12.5, salePrice: 15,
       batchNumber: "BATCH-01", rawExpiry: "12/2027",
-      expiryDate: "2027-12-31"
+      expiryDate: "2027-12-31",
+      reviewFlags: [],
+      fieldConfidence: { batchNumber: "low", expiryDate: "low" }
     });
+    expect(result.reviewSummary.rowsNeedingReview).toBe(0);
+  });
+
+  test("attaches batch and expiry when they appear on separate continuation lines", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Item Qty Purchase Sale Batch Expiry",
+      "Paracetamol 500mg 10 12.50 15.00",
+      "Batch: BATCH-02",
+      "Expiry: 11/2028"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      productName: "Paracetamol 500mg",
+      batchNumber: "BATCH-02",
+      rawExpiry: "11/2028",
+      expiryDate: "2028-11-30",
+      reviewFlags: [],
+      fieldConfidence: { batchNumber: "low", expiryDate: "low" }
+    });
+    expect(result.reviewSummary.rowsNeedingReview).toBe(0);
+  });
+
+  test("keeps an invalid expiry continuation flagged for manual correction", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Item Qty Purchase Sale Batch Expiry",
+      "Paracetamol 500mg 10 12.50 15.00",
+      "Batch: BATCH-03",
+      "Expiry: 31/02/2027"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      batchNumber: "BATCH-03",
+      expiryDate: "31/02/2027",
+      reviewFlags: ["valid expiry date"],
+      fieldConfidence: { batchNumber: "low", expiryDate: "none" }
+    });
+    expect(result.reviewSummary.rowsNeedingReview).toBe(1);
   });
 
   test("does not attach invoice total dates as batch expiry continuations", () => {
