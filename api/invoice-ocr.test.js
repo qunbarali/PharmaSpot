@@ -489,6 +489,38 @@ describe("invoice OCR text parsing", () => {
     });
   });
 
+  test("extracts only the expiry token when a batch label follows it on the same labeled row", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Item: Paracetamol 500mg; Qty: 10; Purchase Price: 12.50; Sale Price: 15; Expiry: 12/2027 Batch: B-01",
+      "Item: Cetirizine 10mg; Qty: 5; Purchase Price: 8; Sale Price: 12; Batch: B-02 Expiry: 11/2028"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(2);
+    expect(result.rows[0]).toMatchObject({
+      productName: "Paracetamol 500mg", quantity: 10, purchasePrice: 12.5, salePrice: 15,
+      batchNumber: "B-01", rawExpiry: "12/2027", expiryDate: "2027-12-31", reviewFlags: []
+    });
+    expect(result.rows[1]).toMatchObject({
+      productName: "Cetirizine 10mg", batchNumber: "B-02",
+      rawExpiry: "11/2028", expiryDate: "2028-11-30", reviewFlags: []
+    });
+  });
+
+  test("keeps an invalid labeled expiry isolated from a following batch label", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Item: Amoxicillin 250mg; Qty: 5; Purchase Price: 8; Sale Price: 12; Expiry: 31/02/2027 Batch: B-03"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      productName: "Amoxicillin 250mg", batchNumber: "B-03",
+      rawExpiry: "31/02/2027", expiryDate: "31/02/2027",
+      reviewFlags: ["valid expiry date"]
+    });
+  });
+
   test("attaches a separate batch and expiry continuation and refreshes review diagnostics", () => {
     const result = parseInvoiceText([
       "ABC DISTRIBUTORS",

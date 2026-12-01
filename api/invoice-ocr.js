@@ -174,6 +174,21 @@ function getExplicitRowValue(rawLine, patterns) {
   return "";
 }
 
+function getLabeledExpiryValue(rawLine) {
+  const line = String(rawLine || "");
+  const label = /(?:exp(?:iry|y)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*/i.exec(line);
+  if (!label) return "";
+  const remainder = line.slice(label.index + label[0].length);
+  const date = remainder.match(new RegExp("^\\s*(" + DATE_SOURCE + ")", "i"));
+  if (date) return date[1].trim().slice(0, 100);
+
+  // If OCR did not yield a recognized date format, stop before the next
+  // labeled field so it cannot become part of the expiry value.
+  const segment = remainder.split(/[;|]/, 1)[0].trim();
+  const nextLabel = segment.search(/\s+(?=(?:batch|lot|qty|quantity|purchase|cost|sale|mrp|retail|bonus|free|foc|gross|discount|gst|tax|net|amount|total|item|product|description)\s*[:=])/i);
+  return (nextLabel >= 0 ? segment.slice(0, nextLabel) : segment).trim().slice(0, 100);
+}
+
 function getExplicitRowNumber(rawLine, patterns) {
   const value = getExplicitRowValue(rawLine, patterns);
   return value ? parseNumber(value) : null;
@@ -191,7 +206,7 @@ function extractExplicitRowFields(rawLine) {
   const salesTaxAmount = getExplicitRowNumber(line, [/(?:sales\s*tax|gst|tax)\s*(?:amount|amt)\s*[:=]\s*([\d,.]+)/i]);
   const additionalTaxAmount = getExplicitRowNumber(line, [/(?:additional\s*tax|adv(?:ance)?\s*tax|withholding\s*tax|further\s*tax)\s*(?:amount|amt)?\s*[:=]\s*([\d,.]+)/i]);
   const netAmount = getExplicitRowNumber(line, [/(?:net\s*(?:amount|total)|line\s*total|amount)\s*[:=]\s*([\d,.]+)/i]);
-  const rawExpiry = getExplicitRowValue(line, [/(?:exp(?:iry|y)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*([^;|]+)/i]);
+  const rawExpiry = getLabeledExpiryValue(line) || getExplicitRowValue(line, [/(?:exp(?:iry|y)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*([^;|]+)/i]);
   return { itemCode, packing, bonusQuantity: bonusQuantity ?? 0, discountPercent, discountAmount, grossAmount, salesTaxPercent, salesTaxAmount, additionalTaxAmount, netAmount, rawExpiry };
 }
 
@@ -273,7 +288,7 @@ function parseLabeledRow(line) {
   const purchasePrice = parseNumber(getLabeledValue(line, [/(?:purchase\s*price|cost\s*price|unit\s*price|rate|purchase|cost)\s*[:=]\s*([\d,.]+)/i]));
   const salePrice = parseNumber(getLabeledValue(line, [/(?:sale\s*price|retail\s*price|mrp|sale)\s*[:=]\s*([\d,.]+)/i]));
   const batchNumber = getLabeledValue(line, [/(?:batch|lot)\s*(?:no|number|#)?\s*[:=]\s*([A-Z0-9][A-Z0-9/-]*)/i]);
-  const expiryRaw = getLabeledValue(line, [/(?:exp(?:iry)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*([^;|]+)/i]);
+  const expiryRaw = getLabeledExpiryValue(line) || getLabeledValue(line, [/(?:exp(?:iry)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*([^;|]+)/i]);
   const expiryDate = normalizeDate(expiryRaw) || expiryRaw;
   const total = parseNumber(getLabeledValue(line, [/(?:line\s*total|amount|total)\s*[:=]\s*([\d,.]+)/i]));
   const explicit = extractExplicitRowFields(line);
