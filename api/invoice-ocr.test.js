@@ -824,7 +824,7 @@ describe("invoice OCR text parsing", () => {
       "Invoice No: INV-MONTH-ONLY",
       "Invoice Date: 11/2026",
       "Currency: PKR"
-    ].join("\\n"));
+    ].join("\n"));
     expect(result.fields.invoiceDate).toBe("11/2026");
     expect(result.reviewSummary.missingInvoiceFields).toContain("valid invoice date");
     expect(result.fieldConfidence.invoiceDate).toBe("none");
@@ -838,7 +838,7 @@ describe("invoice OCR text parsing", () => {
       "Currency: PKR",
       "Item | Qty | TP | MRP | Batch | Expiry",
       "Paracetamol 500mg | 10 | 12.50 | 20.00 | B-01 | 12/2027"
-    ].join("\\n"));
+    ].join("\n"));
 
     expect(result.fields.invoiceDate).toBe("2026-11-23");
     expect(result.reviewSummary.missingInvoiceFields).not.toContain("valid invoice date");
