@@ -90,6 +90,15 @@ function normalizeDate(value) {
   return "";
 }
 
+// Invoice dates must identify a calendar day. Month/year formats are valid
+// expiry conventions, but converting them to month-end would invent an
+// invoice date and could distort the recorded exchange-rate date.
+function normalizeInvoiceDate(value) {
+  const raw = String(value || "").trim().replace(/,/g, "");
+  const fullCalendarDate = /^(?:\\d{4}[./-]\\d{1,2}[./-]\\d{1,2}|\\d{1,2}[./-]\\d{1,2}[./-]\\d{2,4}|\\d{1,2}[- ](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[- ]\\d{2,4}|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\s+\\d{1,2}\\s+\\d{2,4})$/i;
+  return fullCalendarDate.test(raw) ? normalizeDate(raw) : "";
+}
+
 function extractDateTokens(line) {
   const expression = new RegExp(DATE_SOURCE, "gi");
   return Array.from(String(line || "").matchAll(expression)).map(match => ({
@@ -635,7 +644,7 @@ function parseInvoiceText(raw) {
   const invoiceDateRaw = getLabeledValue(text, [
     new RegExp("(?:invoice\\s*date|bill\\s*date|(?<!expiry\\s)(?<!exp\\s)(?<!due\\s)\\bdate\\b)\\s*[:#-]?\\s*(" + DATE_SOURCE + ")", "i")
   ]);
-  const invoiceDate = normalizeDate(invoiceDateRaw) || invoiceDateRaw;
+  const invoiceDate = normalizeInvoiceDate(invoiceDateRaw) || invoiceDateRaw;
   const invoiceTotalRaw = getLabeledValue(text, [
     /(?:grand\s*total|invoice\s*total|net\s*payable|total\s*payable|amount\s*due|balance\s*payable)\s*[:#=-]\s*(?:PKR|INR|USD|Rs\.?|₹|\$)?\s*([\d,]+(?:\.\d{1,4})?)(?![\d,./-])/i,
     /(?:grand\s*total|invoice\s*total|net\s*payable|total\s*payable|amount\s*due|balance\s*payable)\s+(?:PKR|INR|USD|Rs\.?|₹|\$)?\s*([\d,]+(?:\.\d{1,4})?)(?![\d,./-])/i
@@ -703,7 +712,7 @@ function parseInvoiceText(raw) {
   if (!supplier) missingInvoiceFields.push("supplier");
   if (!supplierIdentifier) optionalInvoiceFields.push("supplier identifier (NTN/GST or distributor code)");
   if (!invoiceNo) missingInvoiceFields.push("invoice number");
-  if (!invoiceDate || !normalizeDate(invoiceDate)) missingInvoiceFields.push("valid invoice date");
+  if (!invoiceDate || !normalizeInvoiceDate(invoiceDate)) missingInvoiceFields.push("valid invoice date");
   if (!currency) missingInvoiceFields.push("invoice currency");
   return {
     text,
@@ -712,7 +721,7 @@ function parseInvoiceText(raw) {
       supplier: supplier ? "medium" : "none",
       supplierIdentifier: supplierIdentifier ? "medium" : "none",
       invoiceNo: invoiceNo ? "medium" : "none",
-      invoiceDate: invoiceDate && normalizeDate(invoiceDate) ? "medium" : "none",
+      invoiceDate: invoiceDate && normalizeInvoiceDate(invoiceDate) ? "medium" : "none",
       currency: currency ? "medium" : "none",
       invoiceTotal: invoiceTotal === null ? "none" : "medium"
     },
@@ -1090,7 +1099,7 @@ async function extractInvoice(filePath) {
 }
 
 module.exports = {
-  normalizeText, normalizeDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText,
+  normalizeText, normalizeDate, normalizeInvoiceDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText,
   textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction,
   enhanceCanvasForOcr, validateInvoiceFile: validateFile, extractInvoice
 };

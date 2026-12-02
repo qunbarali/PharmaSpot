@@ -1,7 +1,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
-const { normalizeText, normalizeDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText, textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction, extractInvoice } = require("./invoice-ocr");
+const { normalizeText, normalizeDate, normalizeInvoiceDate, parseInvoiceText, inferInvoiceCurrency, hasStructuredInvoiceText, textItemsToLines, ocrWordsToLines, scoreOcrResult, summarizeExtraction, extractInvoice } = require("./invoice-ocr");
 
 function createTextPdf(lines) {
   const escapePdfText = value => String(value).replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
@@ -810,6 +810,39 @@ describe("invoice OCR text parsing", () => {
       batchNumber: "",
       expiryDate: ""
     });
+  });
+
+  test("does not convert expiry month/year notation into an invented invoice calendar date", () => {
+    expect(normalizeInvoiceDate("11/2026")).toBe("");
+    expect(normalizeInvoiceDate("2026-11")).toBe("");
+    expect(normalizeInvoiceDate("Nov 2026")).toBe("");
+    expect(normalizeInvoiceDate("23-11-2026")).toBe("2026-11-23");
+    expect(normalizeInvoiceDate("Nov 23, 2026")).toBe("2026-11-23");
+
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Invoice No: INV-MONTH-ONLY",
+      "Invoice Date: 11/2026",
+      "Currency: PKR"
+    ].join("\\n"));
+    expect(result.fields.invoiceDate).toBe("11/2026");
+    expect(result.reviewSummary.missingInvoiceFields).toContain("valid invoice date");
+    expect(result.fieldConfidence.invoiceDate).toBe("none");
+  });
+
+  test("accepts a full calendar invoice date while keeping expiry month/year normalization", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Invoice No: INV-FULL-DATE",
+      "Invoice Date: 23-11-2026",
+      "Currency: PKR",
+      "Item | Qty | TP | MRP | Batch | Expiry",
+      "Paracetamol 500mg | 10 | 12.50 | 20.00 | B-01 | 12/2027"
+    ].join("\\n"));
+
+    expect(result.fields.invoiceDate).toBe("2026-11-23");
+    expect(result.reviewSummary.missingInvoiceFields).not.toContain("valid invoice date");
+    expect(result.rows[0].expiryDate).toBe("2027-12-31");
   });
 
   test("does not mistake an expiry-date column for the invoice date", () => {
