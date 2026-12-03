@@ -242,6 +242,24 @@ describe("invoice OCR text parsing", () => {
     });
   });
 
+  test("parses dotted Batch No. labels in labelled invoice rows", () => {
+    const result = parseInvoiceText([
+      "Supplier Name: SDK Health Care",
+      "Product: Paracetamol 500mg; Qty: 10; Purchase Price: 12.50; Sale Price: 20; Batch No.: P-2026/01; Expiry Date: 12/2027"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      productName: "Paracetamol 500mg",
+      quantity: 10,
+      purchasePrice: 12.5,
+      salePrice: 20,
+      batchNumber: "P-2026/01",
+      expiryDate: "2027-12-31",
+      reviewFlags: []
+    });
+  });
+
   test("does not turn a product label without line data into a purchase row", () => {
     const result = parseInvoiceText("Supplier Name: Ahsan Traders\nProduct: Cetirizine 10mg");
     expect(result.rows).toHaveLength(0);
