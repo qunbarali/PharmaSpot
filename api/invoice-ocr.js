@@ -296,7 +296,7 @@ function parseLabeledRow(line) {
   const quantity = parseNumber(getLabeledValue(line, [/(?:qty|quantity)\s*[:=]\s*([\d,.]+)/i]));
   const purchasePrice = parseNumber(getLabeledValue(line, [/(?:purchase\s*price|cost\s*price|unit\s*price|rate|purchase|cost)\s*[:=]\s*([\d,.]+)/i]));
   const salePrice = parseNumber(getLabeledValue(line, [/(?:sale\s*price|retail\s*price|mrp|sale)\s*[:=]\s*([\d,.]+)/i]));
-  const batchNumber = getLabeledValue(line, [/(?:batch|lot)\s*(?:no\.?|number|#)?\s*[:=]\s*([A-Z0-9][A-Z0-9/-]*)/i]);
+  const batchNumber = getLabeledValue(line, [/(?:batch|lot)\s*(?:no\.?|number|#)?\s*(?:[:=]\s*|\s+)([A-Z0-9][A-Z0-9/-]*)/i]);
   const expiryRaw = getLabeledExpiryValue(line) || getLabeledValue(line, [/(?:exp(?:iry)?(?:\s*date)?|use\s*by|best\s*before)\s*[:=]\s*([^;|]+)/i]);
   const expiryDate = normalizeDate(expiryRaw) || expiryRaw;
   const total = parseNumber(getLabeledValue(line, [/(?:line\s*total|amount|total)\s*[:=]\s*([\d,.]+)/i]));
@@ -396,7 +396,7 @@ function parseLooseRow(line, headerContext) {
 
   let cleaned = line;
   const batchLabelPatterns = [
-    /(?:batch|lot)\s*(?:no\.?|number|#)?\s*[:=]\s*([A-Z0-9][A-Z0-9/-]*)/i,
+    /(?:batch|lot)\s*(?:no\.?|number|#)?\s*(?:[:=]\s*|\s+)([A-Z0-9][A-Z0-9/-]*)/i,
     /(?:batch|lot)\s*#\s*([A-Z0-9][A-Z0-9/-]*)/i
   ];
   let batchNumber = getLabeledValue(cleaned, batchLabelPatterns);
@@ -611,7 +611,7 @@ function refreshRowReviewMetadata(row) {
 function parseBatchExpiryContinuation(line) {
   const value = String(line || "").trim();
   if (!value || isInvoiceMetadataLine(value)) return null;
-  const explicitBatch = value.match(/(?:batch|lot)\s*(?:no\.?|number|#)?\s*[:=]\s*([A-Z0-9][A-Z0-9/-]*)/i);
+  const explicitBatch = value.match(/(?:batch|lot)\s*(?:no\.?|number|#)?\s*(?:[:=]\s*|\s+)([A-Z0-9][A-Z0-9/-]*)/i);
   const dates = extractDateTokens(value);
   if (!dates.length) {
     return explicitBatch ? { batchNumber: explicitBatch[1], rawExpiry: "", expiryDate: "" } : null;
