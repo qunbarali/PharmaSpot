@@ -947,7 +947,7 @@ describe("invoice OCR text parsing", () => {
       "Product: Paracetamol 500mg; Qty: 10; Purchase Price: 12.50; Sale Price: 20",
       "Batch No. P-2026/01",
       "Expiry Date 12/2027"
-    ].join("\\n"));
+    ].join("\n"));
 
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
