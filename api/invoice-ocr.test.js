@@ -965,7 +965,7 @@ describe("invoice OCR text parsing", () => {
     const result = parseInvoiceText([
       "SDK Health Care",
       "Product: Paracetamol 500mg; Qty: 10; Purchase Price: 12.50; Sale Price: 20; Expiry Date 12/2027 Batch No. P-2026/01"
-    ].join("\\n"));
+    ].join("\n"));
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
       productName: "Paracetamol 500mg",
