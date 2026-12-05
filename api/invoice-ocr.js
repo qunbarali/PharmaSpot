@@ -187,16 +187,16 @@ function getLabeledExpiryValue(rawLine) {
   const line = String(rawLine || "");
   // Supplier layouts frequently omit punctuation after field labels. Accept
   // either a colon/equal sign or whitespace, without consuming the date.
-  const label = /(?:exp(?:iry|y)?(?:\\s*date)?|use\\s*by|best\\s*before)(?:\\s*[:=]\\s*|\\s+)/i.exec(line);
+  const label = /(?:exp(?:iry|y)?(?:\s*date)?|use\s*by|best\s*before)(?:\s*[:=]\s*|\s+)/i.exec(line);
   if (!label) return "";
   const remainder = line.slice(label.index + label[0].length);
-  const date = remainder.match(new RegExp("^\\\\s*(" + DATE_SOURCE + ")", "i"));
+  const date = remainder.match(new RegExp("^\\s*(" + DATE_SOURCE + ")", "i"));
   if (date) return date[1].trim().slice(0, 100);
 
   // Stop before a following field, including labels such as "Batch No."
   // that commonly appear without a colon on distributor invoices.
   const segment = remainder.split(/[;|]/, 1)[0].trim();
-  const nextLabel = segment.search(/\\s+(?=(?:batch|lot|qty|quantity|purchase|cost|sale|mrp|retail|bonus|free|foc|gross|discount|gst|tax|net|amount|total|item|product|description)(?:\\s*(?:no\\.?|number|#))?(?:\\s*[:=]\\s*|\\s+))/i);
+  const nextLabel = segment.search(/\s+(?=(?:batch|lot|qty|quantity|purchase|cost|sale|mrp|retail|bonus|free|foc|gross|discount|gst|tax|net|amount|total|item|product|description)(?:\s*(?:no\.?|number|#))?(?:\s*[:=]\s*|\s+))/i);
   return (nextLabel >= 0 ? segment.slice(0, nextLabel) : segment).trim().slice(0, 100);
 }
 
