@@ -371,8 +371,17 @@ function parseDelimitedRow(line, header) {
   const salePrice = parseNumber(get(saleIndex));
   const bonusQuantity = parseNumber(get(bonusIndex));
   const lineTotal = parseNumber(get(totalIndex));
-  const expiryRaw = get(expiryIndex);
+  // OCR can collapse the expiry cell and an adjacent batch label into one
+  // cell. Recover each labeled value independently instead of treating the
+  // whole cell as an invalid expiry string.
+  const expiryCell = String(get(expiryIndex) || "").trim();
+  const expiryTokens = extractDateTokens(expiryCell);
+  const labeledBatchInExpiry = getLabeledValue(expiryCell, [
+    /(?:batch|lot)\\s*(?:no\\.?|number|#)?\\s*(?:[:=]\\s*|\\s+)([A-Z0-9][A-Z0-9/-]*)/i
+  ]);
+  const expiryRaw = expiryTokens.length ? expiryTokens[0].value : expiryCell;
   const expiryDate = normalizeDate(expiryRaw) || expiryRaw;
+  const batchNumber = get(batchIndex) || labeledBatchInExpiry;
   const salesTaxHeader = salesTaxIndex >= 0 ? columns[salesTaxIndex] : "";
   const salesTaxValue = parseNumber(get(salesTaxIndex));
   const additionalTaxValues = additionalTaxIndexes.map(index => parseNumber(get(index))).filter(value => value !== null);
@@ -387,7 +396,7 @@ function parseDelimitedRow(line, header) {
     salesTaxAmount: /%|rate|percent/.test(salesTaxHeader) ? null : salesTaxValue,
     additionalTaxAmount,
     netAmount: parseNumber(get(netIndex)),
-    batchNumber: get(batchIndex), rawExpiry: expiryRaw, expiryDate,
+    batchNumber, rawExpiry: expiryRaw, expiryDate,
     confidence: "medium", rawLine: line, allowEmptyFields: values.length === columns.length
   });
 }
