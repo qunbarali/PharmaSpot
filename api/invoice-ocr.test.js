@@ -323,6 +323,24 @@ describe("invoice OCR text parsing", () => {
     });
   });
 
+  test("separates batch and expiry when OCR merges both into the expiry table cell", () => {
+    const result = parseInvoiceText([
+      "ABC DISTRIBUTORS",
+      "Item | Description | Qty | TP | MRP | Batch No | Expiry Date",
+      "1 | Paracetamol 500mg | 10 | 12.50 | 20.00 | | 12/2027 Batch No. P-2026/01"
+    ].join("\\n"));
+    expect(result.rows[0]).toMatchObject({
+      productName: "Paracetamol 500mg",
+      quantity: 10,
+      purchasePrice: 12.5,
+      salePrice: 20,
+      batchNumber: "P-2026/01",
+      rawExpiry: "12/2027",
+      expiryDate: "2027-12-31"
+    });
+    expect(result.rows[0].reviewFlags).toEqual([]);
+  });
+
   test("recognizes dotted Pakistani T.P. and M.R.P. invoice columns", () => {
     const result = parseInvoiceText([
       "ABC DISTRIBUTORS",
