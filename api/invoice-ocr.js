@@ -377,7 +377,7 @@ function parseDelimitedRow(line, header) {
   const expiryCell = String(get(expiryIndex) || "").trim();
   const expiryTokens = extractDateTokens(expiryCell);
   const labeledBatchInExpiry = getLabeledValue(expiryCell, [
-    /(?:batch|lot)\\s*(?:no\\.?|number|#)?\\s*(?:[:=]\\s*|\\s+)([A-Z0-9][A-Z0-9/-]*)/i
+    /(?:batch|lot)\s*(?:no\.?|number|#)?\s*(?:[:=]\s*|\s+)([A-Z0-9][A-Z0-9/-]*)/i
   ]);
   const expiryRaw = expiryTokens.length ? expiryTokens[0].value : expiryCell;
   const expiryDate = normalizeDate(expiryRaw) || expiryRaw;
