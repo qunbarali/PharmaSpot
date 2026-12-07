@@ -996,4 +996,25 @@ describe("invoice OCR text parsing", () => {
     expect(result.rows[0].reviewFlags).not.toContain("valid expiry date");
   });
 
+
+  test("recovers an unpunctuated batch label merged into a delimited expiry cell", () => {
+    const result = parseInvoiceText([
+      "SDK Health Care",
+      "Item | Description | Qty | Purchase Price | Sale Price | Batch No | Expiry Date",
+      "1 | Paracetamol 500mg | 10 | 12.50 | 20.00 | | 12/2027 Batch No. P-2026/01"
+    ].join("\n"));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]).toMatchObject({
+      productName: "Paracetamol 500mg",
+      quantity: 10,
+      purchasePrice: 12.5,
+      salePrice: 20,
+      batchNumber: "P-2026/01",
+      expiryDate: "2027-12-31"
+    });
+    expect(result.rows[0].reviewFlags).not.toContain("batch number");
+    expect(result.rows[0].reviewFlags).not.toContain("valid expiry date");
+  });
+
 });
