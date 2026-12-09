@@ -32,3 +32,15 @@ describe("invoice OCR malformed image guards", () => {
     await expect(extractInvoice(file)).rejects.toThrow(/invalid or unreadable dimensions/);
   });
 });
+
+  test("rejects a PNG declaring more than the safe OCR pixel budget before decoding", async () => {
+    const file = path.join(directory, "oversized.png");
+    const png = Buffer.alloc(24);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(png, 0);
+    png.writeUInt32BE(12000, 16);
+    png.writeUInt32BE(12000, 20);
+    fs.writeFileSync(file, png);
+
+    await expect(extractInvoice(file)).rejects.toThrow(/safe OCR rendering size/);
+  });
+});
