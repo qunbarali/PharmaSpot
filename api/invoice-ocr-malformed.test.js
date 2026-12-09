@@ -31,7 +31,6 @@ describe("invoice OCR malformed image guards", () => {
 
     await expect(extractInvoice(file)).rejects.toThrow(/invalid or unreadable dimensions/);
   });
-});
 
   test("rejects a PNG declaring more than the safe OCR pixel budget before decoding", async () => {
     const file = path.join(directory, "oversized.png");
