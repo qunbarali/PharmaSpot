@@ -8,6 +8,7 @@ const crypto = require("crypto");
 const { Transform } = require("stream");
 const async = require("async");
 const { extractInvoice, validateInvoiceFile } = require("./invoice-ocr");
+const { hashRegularFileSync } = require("./file-hash");
 const supplierLedger = require("./supplier-ledger");
 const { writeAudit, authorizeAdmin, authenticateUser } = require("./audit");
 const { planPurchaseReversal, calculatePurchaseTotal, convertToBaseCurrency, normalizeInvoiceKey, findDuplicateSourceFile, normalizeExpiryDate, validatePurchaseDraft } = require("./purchase-utils");
@@ -113,15 +114,15 @@ function normalizeSourceFiles(files) {
     if (!/^[a-f0-9-]{36}\.(pdf|zip|jpg|jpeg|png|webp)$/i.test(storedName)) return null;
     const filePath = path.join(importRoot, storedName);
     if (!fs.existsSync(filePath)) return null;
-    const stat = fs.statSync(filePath);
-    if (!stat.isFile() || stat.size <= 0 || stat.size > 20 * 1024 * 1024) return null;
-    const sha256 = crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+    let sourceHash;
+    try { sourceHash = hashRegularFileSync(filePath, 20 * 1024 * 1024); }
+    catch (_) { return null; }
     return {
       originalName: path.basename(String(file.originalName || "")).slice(0, 200),
       storedName,
       type: path.extname(storedName).toLowerCase(),
-      size: stat.size,
-      sha256
+      size: sourceHash.size,
+      sha256: sourceHash.sha256
     };
   }).filter(Boolean);
 }
