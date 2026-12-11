@@ -35,4 +35,25 @@ describe("bounded source-file hashing", () => {
   test("rejects invalid size limits", () => {
     expect(() => hashRegularFileSync("unused", 0)).toThrow(/size limit/);
   });
+  test("rejects a source file that grows while it is being hashed", () => {
+    const file = path.join(directory, "changing-invoice.pdf");
+    fs.writeFileSync(file, Buffer.alloc(CHUNK_BYTES + 10, 0x41));
+    const originalReadSync = fs.readSync;
+    let changed = false;
+    const readSpy = jest.spyOn(fs, "readSync").mockImplementation((...args) => {
+      const bytesRead = originalReadSync(...args);
+      if (!changed && bytesRead > 0) {
+        changed = true;
+        fs.appendFileSync(file, Buffer.from("changed"));
+      }
+      return bytesRead;
+    });
+    try {
+      expect(() => hashRegularFileSync(file)).toThrow(/changed while hashing/);
+      expect(changed).toBe(true);
+    } finally {
+      readSpy.mockRestore();
+    }
+  });
+
 });
