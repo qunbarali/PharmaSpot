@@ -266,7 +266,8 @@ app.post("/upload", async (req, res) => {
         const extension = path.extname(file.originalname).toLowerCase();
         if (extension === ".zip") validateZipFile(file.path);
         else validateInvoiceFile(file.path, extension);
-        const digest = crypto.createHash("sha256").update(fs.readFileSync(file.path)).digest("hex");
+        const sourceDigest = hashRegularFileSync(file.path, 20 * 1024 * 1024);
+        const digest = sourceDigest.sha256;
         const record = {
           id: path.basename(file.filename, path.extname(file.filename)),
           originalName: path.basename(file.originalname),
@@ -320,7 +321,7 @@ app.post("/upload", async (req, res) => {
             } catch (_) {
               throw new Error("ZIP archive contains an invalid supported document: " + base);
             }
-            const extractedSha256 = crypto.createHash("sha256").update(fs.readFileSync(targetPath)).digest("hex");
+            const extractedSha256 = hashRegularFileSync(targetPath, 10 * 1024 * 1024).sha256;
             extracted.push({ originalName: base, storedName: targetName, type: ext, size: actualBytes, sha256: extractedSha256, suggestedName: cleanName(base) });
           }
           totalExtractedBytes += archiveBytes;
