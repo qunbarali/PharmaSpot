@@ -35,7 +35,11 @@ function hashRegularFileSync(filePath, maxBytes = DEFAULT_MAX_BYTES) {
     }
 
     const after = fs.fstatSync(fd);
-    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
+    // Size/mtime alone are insufficient: an in-place same-size rewrite can
+    // preserve both. ctime detects content/metadata changes on supported
+    // filesystems; device/inode checks ensure the opened identity is stable.
+    if (after.size !== before.size || after.mtimeMs !== before.mtimeMs ||
+        after.ctimeMs !== before.ctimeMs || after.dev !== before.dev || after.ino !== before.ino) {
       throw new Error("Source document changed while hashing.");
     }
     return { sha256: hash.digest("hex"), size: before.size };
