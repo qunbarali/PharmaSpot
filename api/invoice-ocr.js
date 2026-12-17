@@ -764,12 +764,29 @@ async function createOcrWorker() {
 }
 
 function validateFile(filePath, extension) {
-  const stat = fs.statSync(filePath);
-  if (!stat.isFile()) throw new Error("The staged document is not a regular file.");
-  if (stat.size <= 0 || stat.size > MAX_FILE_BYTES) throw new Error("Document must be between 1 byte and 20 MB.");
+  // Reject symlinks before opening, then inspect the opened descriptor. This
+  // prevents OCR from following a staged path outside the import directory.
+  const pathStat = fs.lstatSync(filePath);
+  if (!pathStat.isFile() || pathStat.isSymbolicLink()) throw new Error("The staged document is not a regular file.");
+  const noFollow = fs.constants.O_NOFOLLOW || 0;
+  const fd = fs.openSync(filePath, fs.constants.O_RDONLY | noFollow);
+  let stat;
   const header = Buffer.alloc(16);
-  const fd = fs.openSync(filePath, "r");
-  try { fs.readSync(fd, header, 0, header.length, 0); } finally { fs.closeSync(fd); }
+  try {
+    stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.dev !== pathStat.dev || stat.ino !== pathStat.ino) {
+      throw new Error("The staged document changed while it was being opened.");
+    }
+    if (stat.size <= 0 || stat.size > MAX_FILE_BYTES) throw new Error("Document must be between 1 byte and 20 MB.");
+    fs.readSync(fd, header, 0, header.length, 0);
+    const afterRead = fs.fstatSync(fd);
+    if (afterRead.size !== stat.size || afterRead.mtimeMs !== stat.mtimeMs ||
+        afterRead.ctimeMs !== stat.ctimeMs || afterRead.dev !== stat.dev || afterRead.ino !== stat.ino) {
+      throw new Error("The staged document changed during signature validation.");
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
   if (extension === ".pdf" && header.toString("ascii", 0, 5) !== "%PDF-") throw new Error("The uploaded PDF has an invalid file signature.");
   if ((extension === ".jpg" || extension === ".jpeg") && !(header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff)) throw new Error("The uploaded JPEG has an invalid file signature.");
   if (extension === ".png" && !header.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error("The uploaded PNG has an invalid file signature.");
