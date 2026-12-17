@@ -1017,4 +1017,22 @@ describe("invoice OCR text parsing", () => {
     expect(result.rows[0].reviewFlags).not.toContain("valid expiry date");
   });
 
+  test("rejects a symlinked staged invoice instead of following it", async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "pharmaspot-ocr-symlink-"));
+    try {
+      const target = path.join(directory, "outside.png");
+      const link = path.join(directory, "invoice.png");
+      fs.writeFileSync(target, Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0, 0, 0, 0, 0]));
+      try {
+        fs.symlinkSync(target, link);
+      } catch (error) {
+        if (["EPERM", "EACCES", "ENOTSUP"].includes(error.code)) return;
+        throw error;
+      }
+      await expect(extractInvoice(link)).rejects.toThrow(/not a regular file/);
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
 });
